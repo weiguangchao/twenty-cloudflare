@@ -30,6 +30,12 @@ const uniqueItems = (
 ) => [...new Map(items.map((item) => [key(item), item])).values()];
 
 const mergeValues = (type: string, values: unknown[]) => {
+  if (type === 'CURRENCY')
+    return (
+      values.find(
+        (value) => isPlainObject(value) && hasMergeValue(value.amountMicros),
+      ) ?? values[0]
+    );
   if (['ARRAY', 'MULTI_SELECT'].includes(type))
     return uniqueItems(
       values.flatMap((value) => (Array.isArray(value) ? value : [])),

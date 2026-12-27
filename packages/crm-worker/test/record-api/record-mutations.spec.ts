@@ -261,3 +261,38 @@ it('merges records, preserves priority values, unifies email lists and rewires r
         .one().deletedAt,
     ).toBeTruthy();
   }));
+
+it.each([
+  { preferred: null, other: 125_000_000, expectedIndex: 1 },
+  { preferred: 0, other: 125_000_000, expectedIndex: 0 },
+  { preferred: 10_000_000, other: 125_000_000, expectedIndex: 0 },
+  { preferred: null, other: null, expectedIndex: 0 },
+])(
+  'keeps the amount and currency together when merging $preferred USD with $other EUR in micros',
+  async ({ preferred, other, expectedIndex }) =>
+    runInNewWorkspace(({ storage: { sql } }, instance) => {
+      const identity = createRecordIdentity(instance);
+      const amounts = [
+        { amountMicros: preferred, currencyCode: 'USD' },
+        { amountMicros: other, currencyCode: 'EUR' },
+      ];
+      const ids = amounts.map((amount, index) =>
+        insertRecord(sql, 'opportunity', {
+          name: 'Offer ' + index,
+          stage: 'NEW',
+          amount,
+        }),
+      );
+      for (const dryRun of [true, false]) {
+        const result = queryRecords(
+          instance,
+          identity,
+          'mutation($ids: [UUID!]!, $dryRun: Boolean!) {mergeOpportunities(ids: $ids, conflictPriorityIndex: 0, dryRun: $dryRun) {id amount {amountMicros currencyCode}}}',
+          { ids, dryRun },
+        );
+        expect(result).toMatchObject({
+          mergeOpportunities: { id: ids[0], amount: amounts[expectedIndex] },
+        });
+      }
+    }),
+);
